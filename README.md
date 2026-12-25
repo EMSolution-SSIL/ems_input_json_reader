@@ -2,6 +2,8 @@
 
 This independent, source-available Python project checks EMSolution `input.json` settings without running EMSolution. The rules are traced to the C/C++ JSON readers in `EMSolBuild_VS2022/src@52d71bd`. The checker never modifies the input file.
 
+**Audit draft:** The `MAGNETIC=11` rule in this branch follows the unmerged [product source PR #49](https://github.com/kaimorih/src/pull/49). Other rules still use the baseline above; this is not full parity with that draft or a released product version.
+
 [日本語の説明](README_ja.md)
 
 ## Related repositories
