@@ -56,6 +56,16 @@ class InputCheckerTests(unittest.TestCase):
         self.assertIn("9_Output_Step.OUTPUT_STEP_SET[0]", paths)
         self.assertEqual(report.exit_code, 1)
 
+    def test_magnetic_output_format_domain(self) -> None:
+        path = "10_3_Post_Files.MAGNETIC"
+        for value in (-2, -1, 0, 1, 2, 3, 4, 10, 11, 12):
+            with self.subTest(value=value):
+                data = minimal_input()
+                data["10_3_Post_Files"] = {"MAGNETIC": value}
+                report = check_input(data)
+                errors = [d for d in report.diagnostics if d.path == path and d.severity == "error"]
+                self.assertEqual(bool(errors), value not in (-1, 0, 1, 2, 3, 11))
+
     def test_ac_frequency_must_be_positive(self) -> None:
         data = minimal_input(ac=True)
         data["8_2_Calculation_Frequency"]["FREQUENCY"] = 0
