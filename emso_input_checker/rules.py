@@ -121,7 +121,7 @@ SECTIONS: dict[str, dict[str, Rule]] = {
     "10_3_Post_Files": {
         "MESH": r("int", SWITCH, source="io/EMSInputJson.cpp:1909"),
         "CURRENT": r("int", "0..2", source="io/EMSInputJson.cpp:1910"),
-        "MAGNETIC": r("int", "-1..3", source="io/EMSInputJson.cpp:1911"),
+        "MAGNETIC": r("int", "-1,0,1,2,3,11", source="io/EMSInputJson.cpp:1911"),
         "FORCE_J_B": r("int", "-2..2", source="io/EMSInputJson.cpp:1912"),
         "FORCE_NODAL": r("int", "-2..2", source="io/EMSInputJson.cpp:1913"),
         "DISP": r("int", "-1..1", source="io/EMSInputJson.cpp:1914"),
