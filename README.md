@@ -83,4 +83,6 @@ The recorded baseline validation found unverified settings but no definite setti
 
 The selected draft rules also require material rows to be arrays: use `[]` for zero rows. The earlier checker treated `null` as empty; that tolerance is removed to match the draft reader. Existing converted files containing `null` need their empty material rows regenerated or changed to `[]`.
 
-The draft has 287 synthetic regression tests, including input immutability, required values, types, boundaries, array shapes and branch selection. Unsupported expressions, external dependencies and unimplemented rules remain incomplete. The earlier 255-input corpus has not been rerun for this draft.
+The draft has 438 synthetic regression tests, including input immutability, required values, types, boundaries, array shapes and branch selection. Unsupported expressions, external dependencies and unimplemented rules remain incomplete. The earlier 255-input corpus has not been rerun for this draft.
+
+Additional branch checks cover every recognized coil element type's selected required geometry, integration-data shape, and nonlinear/temperature-dependent magnet selectors. PHICOIL requires MAT_IDS rather than a scalar MAT_ID. Legacy nonlinear magnet inner modes remain incomplete, including when their integer selectors are accepted.

@@ -181,9 +181,14 @@ class AdoptedInputChecks:
             for key in ("XYZ0","EX_XYZ","EZ_XYZ"):self._a_vec(row,key,q,source,required=True,size=3)
         if rows:self.issue("incomplete","COORDINATE_GEOMETRY","12_Geometry.COORDINATE","Coordinate orthogonality and all geometric uses remain unchecked.",source)
 
+    def _a_nonzero_vector(self, values, path, source):
+        if values is not None and len(values)==3 and all(v is not None for v in values) and not any(values):
+            self._a_error("ZERO_VECTOR",path,"The vector must be nonzero.",source)
+
     def _audit_coil_elements(self,rows,path):
         source="source/coil/external_field_source.c"
         known={"UNIF","CONSTA","DIPO","MESH","MESH-","LINE","LOOP","LOOP-","GCE","GCE-","FGCE","ARC","ARC-","FARC","BRICK","BRICK-","EXMAG"}
+        coordinate_types={"MESH","MESH-","LOOP","LOOP-","GCE","GCE-","FGCE","ARC","ARC-","FARC","BRICK","BRICK-","EXMAG"}
         for i,raw in enumerate(rows):
             q=f"{path}.data[{i}]"
             row=self.obj(raw,q,source=source)
@@ -191,6 +196,8 @@ class AdoptedInputChecks:
             typ=row.get("type")
             if not isinstance(typ,str) or typ not in known:
                 self._a_error("COIL_TYPE",q+".type","A recognized coil element type is required.",source);continue
+            if typ in coordinate_types:self._a_num(row,"COORD_ID",q,source,">=0",kind="int")
+            if typ not in ("UNIF","CONSTA","DIPO","EXMAG"):self._a_num(row,"CURRENT",q,source)
             if typ in ("UNIF","CONSTA"):
                 self._a_vec(row,"B_XYZ" if typ=="UNIF" else "A_XYZ",q,source,required=True,size=3)
                 if typ=="UNIF":self._a_num(row,"A_FORM",q,source,"0..2",kind="int")
@@ -199,13 +206,47 @@ class AdoptedInputChecks:
                 self._a_num(row,key,q,source,kind="number",required=True)
             elif typ in ("MESH","MESH-"):
                 self._a_num(row,"MESH_ID",q,source,">0",kind="int",required=True)
-                self._a_num(row,"COORD_ID",q,source,">=0",kind="int")
-                if typ=="MESH-" and "INTEG" in row:
-                    part=self._a_obj(row,"INTEG",q,source)
-                    if part is not None:
-                        self._a_num(part,"NDIV",q+".INTEG",source,">=0",kind="int")
-                        self._a_vec(part,"INT_XYZ",q+".INTEG",source,">=0",kind="expr_int",required=True,size=3)
-            else:self.issue("incomplete","COIL_ELEMENT_GEOMETRY",q,"The coil element geometry requires additional checking.",source)
+            elif typ=="LINE":
+                self._a_vec(row,"XYZ0",q,source,required=True,size=3)
+                direction=self._a_vec(row,"D_XYZ",q,source,required=True,size=3)
+                self._a_nonzero_vector(direction,q+".D_XYZ",source)
+            elif typ in ("LOOP","LOOP-"):
+                self._a_num(row,"RADIUS",q,source,">0",required=True)
+                self._a_num(row,"CENTER_Z",q,source)
+                for key in ("RADIAL_W","AXIAL_W"):self._a_num(row,key,q,source,">=0")
+            elif typ in ("GCE","GCE-","FGCE"):
+                start=self._a_vec(row,"S_XYZ",q,source,required=True,size=3)
+                end=self._a_vec(row,"E_XYZ",q,source,required=True,size=3)
+                if start is not None and end is not None and len(start)==len(end)==3 and all(v is not None for v in start+end) and start==end:
+                    self._a_error("COIL_ENDPOINTS",q,"Start and end points must differ.",source)
+                if typ!="FGCE":
+                    for key in ("W1_XYZ","W2_XYZ"):
+                        values=self._a_vec(row,key,q,source,required=True,size=3)
+                        self._a_nonzero_vector(values,q+"."+key,source)
+            elif typ in ("ARC","ARC-","FARC"):
+                self._a_vec(row,"XYZ",q,source,required=True,size=3)
+                self._a_num(row,"RADIUS",q,source,">0",required=True)
+                if typ!="FARC":
+                    for key in ("RADIAL_W","AXIAL_W"):self._a_num(row,key,q,source,">0",required=True)
+                for key in ("ALPHA","BETA"):self._a_num(row,key,q,source)
+                lo=self._a_num(row,"PHI1",q,source,default=0)
+                hi=self._a_num(row,"PHI2",q,source,default=0)
+                if lo is not None and hi is not None and lo>=hi:self._a_error("ARC_ANGLES",q,"PHI1 must be less than PHI2.",source)
+            elif typ in ("BRICK","BRICK-"):
+                for prefix in ("S","E"):
+                    for n in range(1,5):self._a_vec(row,f"{prefix}{n}_XYZ",q,source,required=True,size=3)
+            elif typ=="EXMAG":
+                read=self._a_num(row,"READ_OPTION",q,source,"0,1",kind="int",required=True)
+                if read==1:
+                    self._a_num(row,"MAT_ID",q,source,">0",kind="int",required=True)
+                    self._a_vec(row,"MXYZ",q,source,required=True,size=3)
+                self.issue("incomplete","COIL_EXTERNAL_FIELD",q,"External-field data and read mode require separate checking.",source)
+            if typ.endswith("-"):
+                part=self._a_obj(row,"INTEG",q,source,True)
+                if part is not None:
+                    self._a_num(part,"NDIV",q+".INTEG",source,">=0",kind="int")
+                    self._a_vec(part,"INT_XYZ",q+".INTEG",source,">=0",kind="expr_int",required=True,size=3)
+            self.issue("incomplete","COIL_ELEMENT_GEOMETRY",q,"Mesh correspondence and field integration remain unchecked.",source)
 
     def _audit_root(self):
         source="io/EMSInputJson.cpp"
@@ -609,7 +650,9 @@ class AdoptedInputChecks:
                             for j,raw in enumerate(data):
                                 q=f"{p}.data[{j}]";part=self.obj(raw,q,source=source)
                                 if part is None:continue
-                                self._a_num(part,"MAT_ID",q,source,">0",kind="int",required=True)
+                                if kind=="PHICOIL":
+                                    self._a_vec(part,"MAT_IDS",q,source,kind="expr_int",required=True,minimum=1)
+                                else:self._a_num(part,"MAT_ID",q,source,">0",kind="int",required=True)
                                 if kind=="ELMCUR":
                                     for key in ("IN_SURFACE","OUT_SURFACE"):self._a_num(part,key,q,source,"1..6",kind="int",required=True)
                                 elif kind=="SDEFCOIL":self._a_vec(part,"SMAT_IDS",q,source,">0",kind="expr_int",required=True,size=4)
@@ -783,21 +826,54 @@ class AdoptedInputChecks:
         source="source/magnet/magnetization.c"
         mode=self._a_id(obj.get("INPUT_TYPE",0))
         if mode is None:return
+        analysis=self.data.get("2_Analysis_Type",{})
+        nonlinear=self._a_id(analysis.get("NON_LINEAR",0)) if isinstance(analysis,dict) else 0
+        if mode in (4,5) and nonlinear!=1:self._a_error("MAGNET_ANALYSIS",path,"Nonlinear magnets require NON_LINEAR=1.",source)
+        if mode==5 and not any(k in self.data for k in ("20_2_TempDepend_BH_Curve","20_5_TempDepend_Magnet_BH_Curve","21_TempDepend_Sigma_Curve")):
+            self._a_error("MAGNET_TEMPERATURE",path,"Temperature-dependent magnets require a temperature-dependent curve section.",source)
+        read=0
+        if mode==1:
+            self._a_num(obj,"MAT_ID",path,source,">0",kind="int",required=True)
+            self._a_num(obj,"COORD_ID",path,source,">=0",kind="int")
+            read=self._a_num(obj,"READ_OPTION",path,source,"0,1",kind="int",default=0)
+            self._a_num(obj,"CHECK_PERMEANCE",path,source,kind="number")
+            if read==1:
+                self.issue("incomplete","MAGNET_EXTERNAL_FILE",path,"External element magnetization data is not read by the static checker.",source)
+                return
         rows=obj.get("data")
         if not isinstance(rows,list):return
         for i,raw in enumerate(rows):
             q=f"{path}.data[{i}]"
             part=self.obj(raw,q,source=source)
             if part is None:continue
-            if mode==0:
+            if mode in (0,1):
+                self._a_num(part,"MAT_ID" if mode==0 else "ELEM_ID",q,source,">0",kind="int",required=True)
+                self._a_vec(part,"MXYZ",q,source,required=True,size=3)
+                if mode==0:
+                    self._a_num(part,"COORD_ID",q,source,">=0",kind="int")
+                    self._a_num(part,"CHECK_PERMEANCE",q,source,kind="number")
+            elif mode in (4,5):
                 self._a_num(part,"MAT_ID",q,source,">0",kind="int",required=True)
-                self._a_vec(part,"MXYZ",q,source,required=True,size=3)
-                self._a_num(part,"COORD_ID",q,source,">=0",kind="int")
-                self._a_num(part,"CHECK_PERMEANCE",q,source,kind="number")
-            elif mode==1:
-                self._a_num(part,"ELEM_ID",q,source,">0",kind="int",required=True)
-                self._a_vec(part,"MXYZ",q,source,required=True,size=3)
-            else:self.issue("incomplete","MAGNET_DETAIL",path,"Nonuniform, external-file and nonlinear magnet branches are only partially checked.",source)
+                self._a_num(part,"MU",q,source,">0",kind="number",required=True)
+                if mode==4:
+                    src="source/magnet/magnet_non_linear.c"
+                    self._a_num(part,"TYPE",q,src,"0,1",kind="int",required=True)
+                    self._a_num(part,"BH_MAGNET_CURVE_ID",q,src,">=0",kind="int")
+                    inner=self._a_num(part,"INPUT_TYPE",q,src,kind="int",default=0)
+                    uniform=inner==0
+                    if inner is not None and inner!=0:self.issue("incomplete","MAGNET_INNER_MODE",q,"Distributed and other legacy inner modes remain deferred; their integer selector is checked only.",src)
+                else:
+                    src="property/temperature_depend/temperature_dependent_nonlinear.c"
+                    self._a_num(part,"TYPE",q,src,">=0",kind="int")
+                    self._a_num(part,"TEMP_DEPEND_BH_MAGNET_CURVE_ID",q,src,">0",kind="int",required=True)
+                    uniform=True
+                if uniform:
+                    self._a_num(part,"COORD_ID",q,source,">=0",kind="int")
+                    values=self._a_vec(part,"MXYZ",q,source,required=True,size=3)
+                    self._a_nonzero_vector(values,q+".MXYZ",source)
+                    self._a_num(part,"CHECK_PERMEANCE",q,source,kind="number")
+                self.issue("incomplete","MAGNET_CURVE_REFERENCE",q,"Curve availability, material assignment and nonlinear magnet behavior remain unchecked.",source)
+            else:self.issue("incomplete","MAGNET_DETAIL",path,"Nonuniform and external-file magnet branches are only partially checked.",source)
 
     def _a_origin_positive(self,values,path,source):
         if values is None:return

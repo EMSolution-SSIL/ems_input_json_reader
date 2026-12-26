@@ -92,3 +92,5 @@ Material array shape follow-up: the selected draft reader rejects `null` materia
 ## Additional adopted reader constraints
 
 Selected adopted 2026.09 constraints are implemented in adopted.py and integrated through the existing public API. AUDIT_SCOPE.md records coverage, deliberate compatibility exceptions and unresolved state/mesh/expression checks. This does not mark the original full-port milestones complete.
+
+Additional internal-branch refinement: recognized coil geometry and mandatory INTEG, nonlinear magnet selector types and conditional requirements, external-magnetization headers, and PHICOIL MAT_IDS are covered by synthetic tests. Mesh/external-file and legacy distribution limitations remain incomplete.
