@@ -12,7 +12,7 @@ from .expression import UnsupportedExpression, arithmetic
 from .rules import NESTED, SECTIONS, Rule, r
 
 
-SOURCE_REVISION = "EMSolBuild_VS2022/src@52d71bd"
+SOURCE_REVISION = "EMSolBuild_VS2022/src@52d71bd + selected input-audit draft rules"
 _MISSING = object()
 _FILE_TYPES = {
     "none": 0, "ideas": 1, "atlas": 2, "nastran": 3, "kswad": 4,
@@ -439,7 +439,7 @@ class _Checker:
         ids: set[int] = set()
         for name in arrays:
             raw_values = section.get(name, _MISSING)
-            values = [] if raw_values is None else self.arr(raw_values, f"16_Material_Properties.{name}", source="property/mat_property.c:68-78")
+            values = self.arr(raw_values, f"16_Material_Properties.{name}", source="property/mat_property.c:68-78")
             if values is None:
                 continue
             for i, item in enumerate(values):
@@ -467,6 +467,7 @@ class _Checker:
                         if packing is not None:
                             self.value(packing, "PACKING_FACTOR", path + ".MagneticProperty.PACKING", r("expr", "<=1", source="property/mat_property.c:143"))
                             self.value(packing, "COORD_ID", path + ".MagneticProperty.PACKING", r("int", ">=0", source="property/mat_property.c:143"))
+                        self._play_material(mag, path + ".MagneticProperty")
                     electric = self.obj(mat.get("ElectricProperty", _MISSING), path + ".ElectricProperty")
                     if electric is not None:
                         conductivity = self.obj(electric.get("conductivity", _MISSING), path + ".ElectricProperty.conductivity")
@@ -532,12 +533,81 @@ class _Checker:
                 self.value(body, "REGION_FACTOR", base, r("number", ">=1", required=True, source="source/field_sources.c:571-573"))
                 self.value(body, "REGION_PARALLEL", base, r("number", ">=1", source="source/field_sources.c:575"))
                 self.value(body, "PREDICTOR_MODIFIER", base, r("int", "0..2", source="source/field_sources.c:578"))
+                self._network_switches(body, base)
             time_id = body.get("TIME_ID")
             if type(time_id) is int and time_id > 0 and time_id not in time_ids:
                 self.issue("error", "TIME_REFERENCE", base + ".TIME_ID", f"TIME_ID {time_id} が 18_Time_Function にありません", "source/field_sources.c; time_function/time_evolutions.c")
             if "data" in body:
                 self.arr(body["data"], base + ".data", source="source/field_sources.c")
             self.issue("incomplete", "SOURCE_DETAIL", "17_Field_Source", "磁界源内部のメッシュ ID と種類別データは一部未検査です", "source/field_sources.c")
+
+    def _reader_integer(self, obj: dict[str, Any], key: str, path: str, domain: str, source: str, *, default: int = 0) -> int | None:
+        """Match JsonCpp isInt(), including integral real numbers, without mutation."""
+        if key not in obj:
+            return default
+        value = obj[key]
+        good = type(value) in (int, float) and -(2**31) <= value <= 2**31 - 1
+        if not good or (type(value) is float and (not math.isfinite(value) or not value.is_integer())):
+            self.issue("error", "TYPE", f"{path}.{key}", "32ビット整数として読み取れる数値が必要です", source)
+            return None
+        number = int(value)
+        if not _within(number, domain):
+            self.issue("error", "RANGE", f"{path}.{key}", f"許容範囲: {domain}", source)
+        return number
+
+    def _network_switches(self, body: dict[str, Any], path: str) -> None:
+        source = "source/network/network_switch.c:readSwitchTiming"
+        values = self.arr(body.get("data", _MISSING), path + ".data", required=True, source=source)
+        if values is None:
+            return
+        for i, raw in enumerate(values):
+            entry_path = f"{path}.data[{i}]"
+            entry = self.obj(raw, entry_path, source=source)
+            if entry is None or entry.get("type") != "SWITCH":
+                continue
+            cycle = self._numeric(entry["CYCLE"], entry_path + ".CYCLE", "expr", ">=0", source) if "CYCLE" in entry else 0
+            phase = self._reader_integer(entry, "PHASE_OP", entry_path, "0,1", source)
+            self._reader_integer(entry, "TIME_ID", entry_path, ">=0", source)
+            has_phase = "ON_PHASE" in entry or "OFF_PHASE" in entry
+            has_time = "ON_TIME" in entry or "OFF_TIME" in entry
+            if has_phase and (has_time or "PHASE_OP" in entry):
+                self.issue("error", "SWITCH_TIMING_MIXED", entry_path, "TIME系・PHASE系・旧PHASE_OPを混在させないでください", source)
+                continue
+            on_key, off_key = ("ON_PHASE", "OFF_PHASE") if has_phase else ("ON_TIME", "OFF_TIME")
+            if has_phase:
+                phase = 1
+            if phase == 1 and cycle is not None and cycle <= 0:
+                self.issue("error", "SWITCH_CYCLE", entry_path + ".CYCLE", "位相角指定には正のCYCLEが必要です", source)
+            on = self.arr(entry.get(on_key, _MISSING), f"{entry_path}.{on_key}", required=True, source=source)
+            off = self.arr(entry.get(off_key, _MISSING), f"{entry_path}.{off_key}", required=True, source=source)
+            if on is None or off is None:
+                continue
+            if not on or not off:
+                self.issue("error", "EMPTY", entry_path + ("." + on_key if not on else "." + off_key), "1組以上のON/OFF配列が必要です", source)
+            if len(on) != len(off):
+                self.issue("error", "SWITCH_TIMING_SIZE", entry_path, "ON/OFF配列は同じ長さが必要です", source)
+            on_values = [self._numeric(v, f"{entry_path}.{on_key}[{i}]", "expr", "", source) for i, v in enumerate(on)]
+            off_values = [self._numeric(v, f"{entry_path}.{off_key}[{i}]", "expr", "", source) for i, v in enumerate(off)]
+            for j, (start, stop) in enumerate(zip(on_values, off_values)):
+                if start is not None and stop is not None and stop <= start:
+                    self.issue("error", "SWITCH_TIMING_ORDER", f"{entry_path}.{off_key}[{j}]", "OFF値はON値より大きくしてください", source)
+                if j and start is not None and off_values[j - 1] is not None and start <= off_values[j - 1]:
+                    self.issue("error", "SWITCH_TIMING_ORDER", f"{entry_path}.{on_key}[{j}]", "後続ON値は直前OFF値より大きくしてください", source)
+
+    def _play_material(self, mag: dict[str, Any], path: str) -> None:
+        analysis = self.data.get("2_Analysis_Type")
+        nonlinear = analysis.get("NON_LINEAR") if isinstance(analysis, dict) else None
+        if type(nonlinear) not in (int, float) or nonlinear != 1:
+            return
+        if any(key in mag for key in ("BH_CURVE_XYZ", "TEMP_DEPEND_BH_CURVE_ID", "ANISOTROPY2D")):
+            return
+        source = "property/PlayModel/PlayModelInterface.cpp:readPlayModel"
+        hysteresis = self.obj(mag.get("HYSTERESIS", _MISSING), path + ".HYSTERESIS", source=source)
+        if hysteresis is None or "J_A_Model" in hysteresis:
+            return
+        play = self.obj(hysteresis.get("Play_Model", _MISSING), path + ".HYSTERESIS.Play_Model", source=source)
+        if play is not None:
+            self._reader_integer(play, "MATERIAL", path + ".HYSTERESIS.Play_Model", "", source)
 
     def _motion(self, time_ids: set[int]) -> None:
         if "19_Motion" not in self.data:

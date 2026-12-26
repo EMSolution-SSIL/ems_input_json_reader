@@ -81,3 +81,10 @@ emso-check-input path/to/input.json --check-files --base-dir path/to/case
 ## 実装前に再確認する点
 
 ソースの更新があれば、実装開始時に参照するコミットまたはリリースを固定する。特に `20_BH_Curve` / `20_B_H_Curve` の表記、`exprtk` で使う式の種類、メッシュ側にある ID の参照範囲は、各読込関数と使用例を追って確定する。これらは調査項目であり、現時点でどちらかを無条件に正しいと決めない。
+
+
+## Selected audit-draft refinements
+
+The audit branch adds focused SWITCH timing validation for unit-specific keys and legacy PHASE_OP, plus signed reader-integer MATERIAL validation when the nonlinear Play-model branch is selected. Inputs remain read-only. SOURCE_DETAIL and MATERIAL_DETAIL remain incomplete, as do unsupported expressions and unimplemented rules. Synthetic tests cover the added constraints; this is not a complete rebase of all rules to a newer product version, and the full external corpus has not been rerun.
+
+Material array shape follow-up: the selected draft reader rejects `null` material rows and accepts `[]`. Remove the earlier corpus tolerance for `null`, update its regression expectation, and check both 3D/2D empty arrays without mutating input.
