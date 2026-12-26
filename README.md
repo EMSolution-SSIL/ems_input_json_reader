@@ -2,6 +2,8 @@
 
 This independent, source-available Python project checks EMSolution `input.json` settings without running EMSolution. The rules are traced to the C/C++ JSON readers in `EMSolBuild_VS2022/src@52d71bd`. The checker never modifies the input file.
 
+**Audit draft:** Selected adopted 2026.09 reader constraints extend the older baseline. Materials, time functions, motion IDs, periodic boundaries, circuits and output options have additional static checks. This is not a complete port or a guarantee of product acceptance. See [scope and limitations](AUDIT_SCOPE.md).
+
 [日本語の説明](README_ja.md)
 
 ## Related repositories
@@ -46,6 +48,14 @@ The optional `--check-files` flag reports that the external mesh filename cannot
 
 The supplied motor and IronCoil examples produced no definite setting errors; both report unverified portions with exit code 2. They are not included in this project. Tests use synthetic input data.
 
+## Selected draft coverage
+
+- SWITCH accepts seconds in `ON_TIME`/`OFF_TIME` and degrees in `ON_PHASE`/`OFF_PHASE`. Legacy time-named arrays with `PHASE_OP=0/1` retain their original interpretation. New phase keys cannot be mixed with time keys or `PHASE_OP`.
+- ON/OFF arrays must have matching nonzero lengths, ordered nonoverlapping intervals, and a positive `CYCLE` for phase input. Unsupported expressions remain incomplete rather than being guessed.
+- In the selected nonlinear Play-model branch, `MATERIAL` retains a signed reader integer and omission means zero. It is not limited to 0/1. The checker follows JsonCpp's integer domain, including integral JSON real numbers within the signed 32-bit range.
+
+The checker does not normalize or save the supplied document. Material physics, other NETWORK element details, and source/mesh coupling still report incomplete coverage. These additions do not remove the existing incomplete diagnostics or imply complete product-reader equivalence.
+
 ## Tests and packaging
 
 ```sh
@@ -69,4 +79,10 @@ python tests/run_corpus.py --root ../reader_json_files --report build/corpus_rep
 
 The script writes one result per file and matches input/output folders by relative path and numeric filename suffix. Exit code 0 means every input was fully checked, 1 means a definite setting error, 2 means only unverified settings remain, and 3 means an unreadable file or command failure. Use `--allow-incomplete` to accept unverified settings when there are no definite errors. The corpus is not included in the package.
 
-All 255 inputs have unverified settings but no definite setting errors. Two contain `14_Periodic_Boundary_Conditions.PERIODIC_CONDITION[0].CYCLIC=0`. At the user's request, the checker accepts this as an inactive periodic-boundary placeholder and records a warning; omitting the section is the normal form. This is a deliberate tolerance beyond the current C/C++ reader's strict 1 through 5 check. Fifteen input files have no matching output file by the naming convention; this does not change their input-check result. See [the validation report](VALIDATION_REPORT.md).
+The recorded baseline validation found unverified settings but no definite setting errors in all 255 inputs. That corpus has not been rerun for this draft; the added rules have focused synthetic regression tests. Two contain `14_Periodic_Boundary_Conditions.PERIODIC_CONDITION[0].CYCLIC=0`. At the user's request, the checker accepts this as an inactive periodic-boundary placeholder and records a warning; omitting the section is the normal form. This is a deliberate tolerance beyond the baseline C/C++ reader's strict periodic-type check. Fifteen input files have no matching output file by the naming convention; this does not change their input-check result. See [the validation report](VALIDATION_REPORT.md).
+
+The selected draft rules also require material rows to be arrays: use `[]` for zero rows. The earlier checker treated `null` as empty; that tolerance is removed to match the draft reader. Existing converted files containing `null` need their empty material rows regenerated or changed to `[]`.
+
+The draft has 438 synthetic regression tests, including input immutability, required values, types, boundaries, array shapes and branch selection. Unsupported expressions, external dependencies and unimplemented rules remain incomplete. The earlier 255-input corpus has not been rerun for this draft.
+
+Additional branch checks cover every recognized coil element type's selected required geometry, integration-data shape, and nonlinear/temperature-dependent magnet selectors. PHICOIL requires MAT_IDS rather than a scalar MAT_ID. Legacy nonlinear magnet inner modes remain incomplete, including when their integer selectors are accepted.

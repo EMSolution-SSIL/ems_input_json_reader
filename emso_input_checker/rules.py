@@ -15,10 +15,11 @@ class Rule:
     domain: str = ""
     required: bool = False
     source: str = ""
+    strict: bool = False
 
 
-def r(kind: str, domain: str = "", *, required: bool = False, source: str = "") -> Rule:
-    return Rule(kind, domain, required, source)
+def r(kind: str, domain: str = "", *, required: bool = False, source: str = "", strict: bool = False) -> Rule:
+    return Rule(kind, domain, required, source, strict)
 
 
 SWITCH = "0,1"
@@ -86,7 +87,7 @@ SECTIONS: dict[str, dict[str, Rule]] = {
         "INITIAL_TIME": r("expr", required=True, source="io/EMSInputJson.cpp:1321-1325"),
         "NO_STEPS": r("int_array", ">0", required=True, source="io/EMSInputJson.cpp:1322-1328"),
         "DELTA_TIME": r("number_array", ">0", required=True, source="io/EMSInputJson.cpp:1323-1331"),
-        "CYCLE": r("expr_int", source="io/EMSInputJson.cpp:1347"),
+        "CYCLE": r("expr_int", ">=0", source="io/EMSInputJson.cpp:1347"),
     },
     "8_2_Calculation_Frequency": {
         "FREQUENCY": r("expr", ">0", required=True, source="io/EMSInputJson.cpp:1502-1504"),
@@ -121,7 +122,7 @@ SECTIONS: dict[str, dict[str, Rule]] = {
     "10_3_Post_Files": {
         "MESH": r("int", SWITCH, source="io/EMSInputJson.cpp:1909"),
         "CURRENT": r("int", "0..2", source="io/EMSInputJson.cpp:1910"),
-        "MAGNETIC": r("int", "-1..3", source="io/EMSInputJson.cpp:1911"),
+        "MAGNETIC": r("int", "-1,0,1,2,3,11", source="io/EMSInputJson.cpp:1911"),
         "FORCE_J_B": r("int", "-2..2", source="io/EMSInputJson.cpp:1912"),
         "FORCE_NODAL": r("int", "-2..2", source="io/EMSInputJson.cpp:1913"),
         "DISP": r("int", "-1..1", source="io/EMSInputJson.cpp:1914"),
@@ -156,7 +157,7 @@ SECTIONS: dict[str, dict[str, Rule]] = {
     },
     "16_Material_Properties": {
         "EXTEND_TOTAL_for_COIL": r("int", SWITCH, source="property/mat_property.c:81"),
-        "THIN_CRITERION": r("number", ">2", source="property/mat_property.c:86"),
+        "THIN_CRITERION": r("number", ">=2", source="property/mat_property.c:86"),
     },
 }
 
@@ -174,13 +175,31 @@ NESTED: dict[str, dict[str, Rule]] = {
     "8_Calculation_Step.TP_EEC": {
         "N_CORRECT": r("expr_int", required=True, source="io/EMSInputJson.cpp:1352-1354"),
         "N_BACK": r("expr_int", ">=0", source="io/EMSInputJson.cpp:1356"),
-        "TP_EEC_OPTION": r("int", source="io/EMSInputJson.cpp:1357"),
+        "TP_EEC_OPTION": r("int", "<=1,>=3", strict=True, source="io/EMSInputJson.cpp:1357"),
         "MAX_NO_CORRECTION": r("expr_int", ">=0", source="io/EMSInputJson.cpp:1358"),
         "TP_STEP": r("expr_int", source="io/EMSInputJson.cpp:1360"),
-        "TP_STEP_OPTION": r("expr_int", source="io/EMSInputJson.cpp:1361"),
+        "TP_STEP_OPTION": r("expr_int", ">=0", source="io/EMSInputJson.cpp:1361"),
     },
     "10_2_Output_Files.OUTPUT_MATS": {
         "TYPE": r("int", "-1,0", source="io/EMSInputJson.cpp:1731"),
         "OUTPUT_MAT_IDS": r("int_array", source="io/EMSInputJson.cpp:1733"),
     },
 }
+
+# Optional keys whose explicit wrong types are rejected by the adopted reader.
+from dataclasses import replace as _replace_rule
+for _section, _keys in {
+    "2_Analysis_Type": ("STATIC", "AC", "TRANSIENT", "STEADY_CURRENT", "NON_LINEAR"),
+    "5_Convergence_Conditions": ("ICCG_CONV", "ACCEL_FACTOR", "DIV_FACTOR", "DIV_ITERATIONS", "SOLVER", "MAX_ITERATIONS"),
+    "16_Material_Properties": ("EXTEND_TOTAL_for_COIL", "THIN_CRITERION"),
+    "7_Initial_Conditions": ("INITIAL_STEP", "DATA_TYPE", "MULTI", "OUTPUT_STEP_NO"),
+}.items():
+    for _key in _keys:
+        SECTIONS[_section][_key] = _replace_rule(SECTIONS[_section][_key], strict=True)
+SECTIONS["7_Initial_Conditions"]["INITIAL_PHASE"] = _replace_rule(SECTIONS["7_Initial_Conditions"]["INITIAL_PHASE"], kind="expr")
+SECTIONS["7_Initial_Conditions"]["CYCLE_AC"] = _replace_rule(SECTIONS["7_Initial_Conditions"]["CYCLE_AC"], kind="expr")
+
+NESTED["10_2_Output_Files.OUTPUT_MATS"]["TYPE"] = _replace_rule(NESTED["10_2_Output_Files.OUTPUT_MATS"]["TYPE"], strict=True)
+
+for _key in NESTED["5_Convergence_Conditions.5_2_Nonlinear_Convergence_Condition"]:
+    NESTED["5_Convergence_Conditions.5_2_Nonlinear_Convergence_Condition"][_key] = _replace_rule(NESTED["5_Convergence_Conditions.5_2_Nonlinear_Convergence_Condition"][_key], strict=True)

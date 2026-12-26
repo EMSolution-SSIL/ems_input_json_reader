@@ -22,12 +22,12 @@ class CorpusShapeTest(unittest.TestCase):
         self.assertEqual(report.exit_code, 1)
         self.assertTrue(any(d.code == "RANGE" for d in report.diagnostics))
 
-    def test_null_material_rows_are_equivalent_to_empty_rows(self):
+    def test_null_material_rows_are_rejected_by_draft_reader(self):
         data = minimal_input()
         data["16_Material_Properties"]["16_1_3D_Element_Properties"] = None
         report = check_input(data)
-        self.assertEqual(report.exit_code, 0)
-        self.assertFalse(any(d.severity == "error" for d in report.diagnostics))
+        self.assertEqual(report.exit_code, 1)
+        self.assertTrue(any(d.code == "TYPE" and d.path.endswith("16_1_3D_Element_Properties") for d in report.diagnostics))
 
 
 if __name__ == "__main__":
