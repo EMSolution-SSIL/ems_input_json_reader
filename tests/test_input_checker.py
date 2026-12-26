@@ -31,7 +31,7 @@ def minimal_input(*, ac: bool = False) -> dict:
         "18_Time_Function": [],
     }
     if ac:
-        data["8_2_Calculation_Frequency"] = {"FREQUENCY": "100*2", "MAX_FREQUENCY": 200, "INITIAL_PHASE": 0}
+        data["8_2_Calculation_Frequency"] = {"FREQUENCY": "100*2", "MAX_FREQUENCY": 200, "INITIAL_PHASE": 0, "PHASE_INTERVAL": 10}
     else:
         data["8_Calculation_Step"] = {"INITIAL_TIME": 0, "NO_STEPS": [2], "DELTA_TIME": ["1/1000"]}
         data["9_Output_Step"] = {"OUTPUT_STEP_SET": [[1, 2, 1]]}
@@ -101,12 +101,12 @@ class InputCheckerTests(unittest.TestCase):
         self.assertIn("DIVISION_TOTAL", {d.code for d in report.diagnostics})
         self.assertIn("14_Periodic_Boundary_Conditions.PERIODIC_CONDITION[0].SLIDE_CONDITION[0].FITNESS", {d.path for d in report.diagnostics})
 
-    def test_optional_wrong_type_is_warning_because_reader_ignores_it(self) -> None:
+    def test_adopted_convergence_wrong_type_is_an_error(self) -> None:
         data = minimal_input()
         data["5_Convergence_Conditions"] = {"DIV_ITERATIONS": "10"}
         report = check_input(data)
-        self.assertEqual(report.exit_code, 0)
-        self.assertTrue(any(d.severity == "warning" and d.path.endswith("DIV_ITERATIONS") for d in report.diagnostics))
+        self.assertEqual(report.exit_code, 1)
+        self.assertTrue(any(d.severity == "error" and d.path.endswith("DIV_ITERATIONS") for d in report.diagnostics))
 
     def test_file_type_names_follow_cpp_enum(self) -> None:
         data = minimal_input()

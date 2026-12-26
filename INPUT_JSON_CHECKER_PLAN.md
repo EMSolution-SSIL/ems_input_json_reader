@@ -88,3 +88,7 @@ emso-check-input path/to/input.json --check-files --base-dir path/to/case
 The audit branch adds focused SWITCH timing validation for unit-specific keys and legacy PHASE_OP, plus signed reader-integer MATERIAL validation when the nonlinear Play-model branch is selected. Inputs remain read-only. SOURCE_DETAIL and MATERIAL_DETAIL remain incomplete, as do unsupported expressions and unimplemented rules. Synthetic tests cover the added constraints; this is not a complete rebase of all rules to a newer product version, and the full external corpus has not been rerun.
 
 Material array shape follow-up: the selected draft reader rejects `null` material rows and accepts `[]`. Remove the earlier corpus tolerance for `null`, update its regression expectation, and check both 3D/2D empty arrays without mutating input.
+
+## Additional adopted reader constraints
+
+Selected adopted 2026.09 constraints are implemented in adopted.py and integrated through the existing public API. AUDIT_SCOPE.md records coverage, deliberate compatibility exceptions and unresolved state/mesh/expression checks. This does not mark the original full-port milestones complete.

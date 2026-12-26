@@ -135,7 +135,11 @@ class SwitchTimingDraftTests(unittest.TestCase):
         for value in (0, 1, 1.0, 2**31 - 1):
             entry = time_pair()
             entry["TIME_ID"] = value
-            self.assertFalse(self.errors(entry))
+            data = switch_input(entry)
+            if value:
+                data["18_Time_Function"] = [{"TIME_ID": int(value), "OPTION": 0, "C0": 1, "TEXP": 0}]
+            report = check_input(data)
+            self.assertFalse([d for d in report.diagnostics if d.severity == "error" and d.path.startswith(ROOT)])
 
     def test_unknown_expression_stays_incomplete(self):
         entry = phase_pair()
@@ -151,7 +155,7 @@ class SwitchTimingDraftTests(unittest.TestCase):
 
     def test_other_network_element_keeps_unverified_detail(self):
         data = switch_input(time_pair())
-        data["17_Field_Source"][0]["NETWORK"]["data"] = [{"type": "R", "ID": 1}]
+        data["17_Field_Source"][0]["NETWORK"]["data"] = [{"type": "R", "ID": 1, "START": 1, "END": 2, "RESISTANCE": 1}]
         report = check_input(data)
         self.assertFalse(any(d.severity == "error" and d.path.startswith(ROOT) for d in report.diagnostics))
         self.assertTrue(any(d.code == "SOURCE_DETAIL" for d in report.diagnostics))
